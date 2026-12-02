@@ -1,0 +1,41 @@
+name: Atualizar feed da Mabel
+
+on:
+  schedule:
+    - cron: "17 9 * * *"   # todo dia, 06:17 em Brasília
+  workflow_dispatch:
+  push:
+    paths:
+      - "scripts/**"
+      - ".github/workflows/atualizar-feed.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: feed
+  cancel-in-progress: false
+
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Ler imóveis do site
+        run: python scripts/scrape.py raw.json
+      - name: Gerar XML VRSync
+        run: python scripts/build_xml.py raw.json mabel-imoveis.xml
+      - name: Salvar se mudou
+        run: |
+          git config user.name "feed-bot"
+          git config user.email "feed-bot@users.noreply.github.com"
+          git add mabel-imoveis.xml
+          if git diff --cached --quiet; then
+            echo "Sem mudanças."
+          else
+            git commit -m "Atualiza feed da Mabel ($(date -u +%Y-%m-%d))"
+            git push
+          fi
